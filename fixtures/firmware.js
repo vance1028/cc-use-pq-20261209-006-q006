@@ -125,6 +125,10 @@ export const scene = (name, frames, slots) => ({
   schema: 1, station: 'training-slope', name, frames, ...(slots ? { slots } : {}),
 });
 
+export const splitScene = (name, frames, screens = ['entrance', 'rental'], slots) => ({
+  schema: 1, station: 'training-slope', name, screens, frames, ...(slots ? { slots } : {}),
+});
+
 export const night = (revision, expires = 20) => ({ status: 'night', revision, expires });
 
 export const demonstration = scene('evening-opening', [
@@ -139,11 +143,26 @@ export const demonstration = scene('evening-opening', [
   { tick: 15, radio: true, bulletin: { status: 'open', revision: 8, expires: 40 } },
 ]);
 
+// Entrance confirms closure at tick 8; the rental panel only acknowledges it at tick 12,
+// and the acknowledgement that arrives at tick 9 belongs to the earlier opening notice.
+export const splitDemonstration = splitScene('two-panels-closure', [
+  { tick: 1, bulletin: night(7, 12) },
+  { tick: 4, manual: true, screens: [] },
+  { tick: 5, screens: [{ id: 'entrance', ack: 'previous' }, { id: 'rental', ack: 'none' }] },
+  { tick: 7, screens: [{ id: 'entrance', ack: 'current' }, { id: 'rental', ack: 'none' }] },
+  { tick: 8, screens: [{ id: 'entrance', ack: 'none' }, { id: 'rental', ack: 'none' }] },
+  { tick: 9, screens: [{ id: 'entrance', ack: 'none' }, { id: 'rental', ack: 'previous', late: true }] },
+  { tick: 11, screens: [{ id: 'entrance', ack: 'none' }, { id: 'rental', ack: 'none' }] },
+  { tick: 12, screens: [{ id: 'entrance', ack: 'none' }, { id: 'rental', ack: 'current' }] },
+  { tick: 14, screens: [{ id: 'entrance', ack: 'none' }, { id: 'rental', ack: 'none' }] },
+]);
+
 export async function writeFixtures(directory) {
   await mkdir(directory, { recursive: true });
   await Promise.all([
     writeFile(join(directory, 'retained.wasm'), firmware()),
     writeFile(join(directory, 'volatile.wasm'), firmware('volatile')),
     writeFile(join(directory, 'evening.json'), JSON.stringify(demonstration, null, 2)),
+    writeFile(join(directory, 'two-panels.json'), JSON.stringify(splitDemonstration, null, 2)),
   ]);
 }

@@ -12,7 +12,7 @@ function initialize(message) {
   need(phase === 'empty', 'BENCH_STATE', '工位重复初始化');
   module = new WebAssembly.Module(message.bytes);
   metadata = message.metadata;
-  station = new Station(message.slots);
+  station = new Station(message.slots, message.screens);
   phase = 'ready';
   return { type: 'ready' };
 }

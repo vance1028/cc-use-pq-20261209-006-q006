@@ -4,6 +4,40 @@ function digestShape(value) {
   return typeof value === 'string' && /^[a-f0-9]{64}$/u.test(value);
 }
 
+function compareScreens(original, sample) {
+  const a = original.screens ?? [];
+  const b = sample.screens ?? [];
+  if (a.length !== b.length) return [{ screen: null, fields: ['screens'] }];
+  const out = [];
+  for (const before of a) {
+    const after = b.find(item => item.id === before.id);
+    if (!after) {
+      out.push({ screen: before.id, fields: ['screens'] });
+      continue;
+    }
+    if (canonical(before) === canonical(after)) continue;
+    const fields = [];
+    if (canonical(before.observed) !== canonical(after.observed) || before.focus !== after.focus) {
+      fields.push('display');
+    }
+    if (canonical(before.attempted) !== canonical(after.attempted)
+      || canonical(before.requests) !== canonical(after.requests) || before.pending !== after.pending) {
+      fields.push('request');
+    }
+    if (canonical(before.acknowledgement) !== canonical(after.acknowledgement)
+      || before.generation !== after.generation) {
+      fields.push('ack');
+    }
+    out.push({
+      screen: before.id,
+      fields,
+      before: { focus: before.focus, displayed: before.observed, acknowledgement: before.acknowledgement, generation: before.generation },
+      after: { focus: after.focus, displayed: after.observed, acknowledgement: after.acknowledgement, generation: after.generation },
+    });
+  }
+  return out;
+}
+
 function compareTick(original, sample) {
   if (!sample || !original) return ['availability'];
   if (original.tick !== sample.tick) return ['tick'];
@@ -16,12 +50,18 @@ function compareTick(original, sample) {
   const next = sample.observation;
   if (Boolean(prior) !== Boolean(next)) out.push('availability');
   if (!prior || !next) return out;
+  const screens = compareScreens(original, sample);
+  if (screens.length) out.push('screens');
   if (canonical(prior.slots) !== canonical(next.slots)) out.push('flash');
   if (canonical(prior.memory) !== canonical(next.memory)) out.push('memory');
   if (canonical(prior.bus) !== canonical(next.bus)) out.push('bus');
   if (canonical(prior.acknowledgement) !== canonical(next.acknowledgement)) out.push('ack');
   if (canonical(prior.fault) !== canonical(next.fault)) out.push('fault');
   return out;
+}
+
+export function screenWitnesses(original, sample) {
+  return compareScreens(original, sample);
 }
 
 export function sourceMatches(report, image, scenario) {
@@ -50,8 +90,10 @@ export function rediscovery(original, replayed) {
     if (channels.length === 0) continue;
     count += 1;
     if (witnesses.length < 12) {
-      witnesses.push({ index, tick: before?.tick ?? after?.tick ?? null, channels });
-    }
+      const entry = { index, tick: before?.tick ?? after?.tick ?? null, channels };
+      const details = screenWitnesses(before ?? { screens: [] }, after ?? { screens: [] });
+      if (details.length) entry.screens = details;
+      witnesses.push(entry);    }
   }
   return {
     result: 'different',

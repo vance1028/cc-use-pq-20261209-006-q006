@@ -8,7 +8,7 @@ import { contrastReports } from '../inspection/contrast.js';
 import { EvidenceShelf, verifyReceipt } from '../inspection/custody.js';
 import { rediscovery, sourceMatches } from '../inspection/provenance.js';
 import { handover } from '../inspection/handover.js';
-import { locate, viewTimeline } from '../inspection/timeline.js';
+import { jointConfirmation, localConfirmation, locate, viewTimeline } from '../inspection/timeline.js';
 import { describe, need, readJson } from '../lib/proof.js';
 
 const navigation = [
@@ -18,7 +18,8 @@ const navigation = [
   '  list --shelf DIR',
   '  show --shelf DIR --report DIGEST',
   '  timeline --shelf DIR --report DIGEST [--start N] [--end N] [--after N] [--limit N] [--focus NAME] [--details]',
-  '  locate --shelf DIR --report DIGEST --tick N [--radius N]',
+  '  locate --shelf DIR --report DIGEST --tick N [--radius N] [--screen ID]',
+  '  confirm --shelf DIR --report DIGEST [--screen ID]',
   '  handover --shelf DIR --report DIGEST [--start N] [--end N]',
   '  compare --shelf DIR --base DIGEST --trial DIGEST',
   '  verify --shelf DIR --report DIGEST --receipt FILE [--image FILE --scenario FILE]',
@@ -30,7 +31,8 @@ const entries = {
   list: { required: ['shelf'] },
   show: { required: ['shelf', 'report'] },
   timeline: { required: ['shelf', 'report'], optional: ['start', 'end', 'after', 'limit', 'focus'], flags: ['details'] },
-  locate: { required: ['shelf', 'report', 'tick'], optional: ['radius'] },
+  locate: { required: ['shelf', 'report', 'tick'], optional: ['radius', 'screen'] },
+  confirm: { required: ['shelf', 'report'], optional: ['screen'] },
   handover: { required: ['shelf', 'report'], optional: ['start', 'end'] },
   compare: { required: ['shelf', 'base', 'trial'] },
   verify: { required: ['shelf', 'report', 'receipt'], optional: ['image', 'scenario'] },
@@ -116,7 +118,9 @@ export async function runCli(input) {
     case 'handover':
       return handover(report, { start: nonnegative(options.start, 'start'), end: nonnegative(options.end, 'end') });
     case 'locate':
-      return locate(report, nonnegative(options.tick, 'tick'), nonnegative(options.radius, 'radius'));
+      return locate(report, nonnegative(options.tick, 'tick'), nonnegative(options.radius, 'radius'), options.screen);
+    case 'confirm':
+      return options.screen === undefined ? jointConfirmation(report) : localConfirmation(report, options.screen);
   }
 }
 

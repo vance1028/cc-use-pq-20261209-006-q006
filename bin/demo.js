@@ -32,6 +32,22 @@ try {
   assert.equal(checked.checked, 'replay');
   assert.equal(intake(base).reused, true);
   assert.deepEqual(call('list', '--shelf', shelf).reports.sort(), [left.receipt.report, right.receipt.report].sort());
+
+  // Two independent locations: the region-wide verdict stays partial until both answer.
+  const splitFile = join(work, 'two-panels.json');
+  const split = call('run', '--image', base, '--scenario', splitFile, '--shelf', shelf);
+  const entrance = call('confirm', '--shelf', shelf, '--report', split.receipt.report, '--screen', 'entrance');
+  const joint = call('confirm', '--shelf', shelf, '--report', split.receipt.report);
+  assert.equal(entrance.confirmed, true);
+  assert.equal(entrance.localOnly, false);
+  assert.deepEqual(entrance.windows, [{ from: 7, fromIndex: 3, to: null, toIndex: null }]);
+  assert.deepEqual(joint.earliest, { tick: 12, index: 7 });
+  const pending = call('locate', '--shelf', shelf, '--report', split.receipt.report, '--tick', '7');
+  assert.deepEqual(pending.screens.map(screen => [screen.id, screen.focus]), [
+    ['entrance', 'confirmed'], ['rental', 'waiting-screen'],
+  ]);
+  assert.equal(split.summary.screens.entrance.confirmed, 6);
+  assert.equal(split.summary.screens.rental.confirmed, 2);
   process.stdout.write(JSON.stringify({
     images: [left.receipt.image, right.receipt.image],
     reports: [left.receipt.report, right.receipt.report],
@@ -41,6 +57,9 @@ try {
     memoryEvidence: [left.summary.observedMemory, right.summary.observedMemory],
     retainedRecoveredFromReboot: reboot.selected.observation.reboot,
     replayReceipt: checked.checked,
+    splitScreens: joint.screens,
+    localConfirmation: entrance.windows[0].from,
+    jointConfirmation: joint.earliest.tick,
   }) + '\n');
 } finally {
   await rm(work, { recursive: true, force: true });

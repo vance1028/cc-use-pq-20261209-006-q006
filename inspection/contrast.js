@@ -62,13 +62,51 @@ function sourceLink(row) {
   };
 }
 
+function screenLink(view) {
+  if (!view) return null;
+  return {
+    id: view.id,
+    focus: view.focus,
+    displayed: view.observed,
+    attempted: view.attempted,
+    acknowledgement: view.acknowledgement,
+    generation: view.generation,
+  };
+}
+
+function screenChange(before, after, available) {
+  if (!before || !after) return { id: before?.id ?? after?.id ?? null, state: 'unavailable' };
+  return {
+    id: before.id,
+    state: available ? screenState(before, after) : 'unavailable',
+    baseline: screenLink(before),
+    candidate: screenLink(after),
+  };
+}
+
+function screenState(base, candidate) {
+  if (base.focus === 'confirmed' && candidate.focus !== 'confirmed') return 'regressed';
+  if (base.focus !== 'confirmed' && candidate.focus === 'confirmed') return 'recovered';
+  if (base.focus === 'confirmed' && candidate.focus === 'confirmed') return 'confirmed';
+  return 'unconfirmed';
+}
+
 function compareOne(base, candidate) {
   need(base.tick === candidate.tick && same(base.expectation, candidate.expectation),
     'COMPARE_CONTEXT', '报告对同一场景的时刻或判据不同');
+  const available = Boolean(base.observation && candidate.observation
+    && !base.observation.fault && !candidate.observation.fault);
+  const ids = base.screens?.map(screen => screen.id) ?? [];
+  const screens = ids.map(id => screenChange(
+    base.screens.find(screen => screen.id === id),
+    candidate.screens.find(screen => screen.id === id),
+    available,
+  ));
   return {
     tick: base.tick,
     evidence: stageEvidence(base, candidate),
     screen: screenMeaning(base, candidate),
+    screens,
     expected: base.expectation,
     baseline: sourceLink(base),
     candidate: sourceLink(candidate),
@@ -82,11 +120,20 @@ export function contrastReports(baseline, candidate) {
   'COMPARE_CONTEXT', '需要相同的场站、场景及 ABI');
   const changes = baseline.records.map((row, index) => compareOne(row, candidate.records[index]));
   const totals = { regressed: 0, recovered: 0, confirmed: 0, unconfirmed: 0, unavailable: 0 };
+  const perScreen = {};
   let firstEvidence = null;
   let firstVisible = null;
+  let firstScreenVisible = null;
   let excluded = 0;
   for (const change of changes) {
     totals[change.screen] += 1;
+    for (const screen of change.screens) {
+      perScreen[screen.id] ??= { regressed: 0, recovered: 0, confirmed: 0, unconfirmed: 0, unavailable: 0 };
+      perScreen[screen.id][screen.state] += 1;
+      if (!firstScreenVisible && ['regressed', 'recovered'].includes(screen.state)) {
+        firstScreenVisible = { tick: change.tick, screen: screen.id, state: screen.state };
+      }
+    }
     if (change.evidence.kind === 'insufficient') excluded += 1;
     if (!firstEvidence && change.evidence.kind === 'different') {
       firstEvidence = { tick: change.tick, channel: change.evidence.channel };
@@ -99,7 +146,7 @@ export function contrastReports(baseline, candidate) {
     scenario: baseline.scenario,
     baseline: { report: baseline.digest, artifact: baseline.artifact },
     candidate: { report: candidate.digest, artifact: candidate.artifact },
-    summary: { ...totals, firstEvidence, firstVisible, excluded },
+    summary: { ...totals, perScreen, firstEvidence, firstVisible, firstScreenVisible, excluded },
     changes,
   };
 }

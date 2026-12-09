@@ -93,6 +93,9 @@ test('定位返回请求结局和调用发生前的宿主读数', async () => {
   ]));
   const early = locate(report, 1);
   assert.deepEqual(early.requestPath.evidence, [{ tick: 2, outcome: 'applied' }]);
+  assert.deepEqual(early.screens.map(screen => screen.id), ['panel']);
+  assert.deepEqual(early.screens[0].requestPath.evidence, [{ tick: 2, outcome: 'applied' }]);
+  assert.equal(early.screens[0].requestPath.stillPendingAtEnd, false);
   assert.ok(early.inputEvidence.lastInputs.some(input => input.type === 'fetch' && input.slot === 0));
   assert.ok(early.inputEvidence.lastInputs.every(input => input.index < early.inputEvidence.firstSendIndex));
   assert.deepEqual(early.context.map(entry => entry.tick), [1, 2]);
